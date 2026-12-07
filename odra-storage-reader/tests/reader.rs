@@ -101,6 +101,30 @@ fn reads_cep18_named_key_and_dictionary() {
     );
 }
 
+/// A value that does not use all the stored bytes was read with the wrong type, e.g. from an
+/// outdated schema file (odradev/odra#780).
+#[test]
+fn rejects_bytes_left_after_the_value() {
+    let reader = reader("cep18_schema");
+    let location = reader.locate("decimals", &[]).unwrap();
+    let value = json!({ "cl_type": "U8", "bytes": "0203" });
+
+    let err = reader.decode(&value, &location).unwrap_err();
+    assert!(
+        matches!(&err, Error::Decode { reason, raw } if reason == "1 byte left after the value" && raw == "0203"),
+        "{err}"
+    );
+    // The raw bytes are still there.
+    assert_eq!(reader.decode_raw(&value, &location).unwrap(), "0203");
+
+    let value = json!({ "cl_type": "U8", "bytes": "020304" });
+    let err = reader.decode(&value, &location).unwrap_err();
+    assert!(
+        matches!(&err, Error::Decode { reason, .. } if reason == "2 bytes left after the value"),
+        "{err}"
+    );
+}
+
 #[test]
 fn decode_accepts_the_whole_stored_value() {
     let reader = reader("erc20_schema");
